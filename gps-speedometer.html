@@ -1,0 +1,991 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, maximum-scale=1.0">
+    <title>Contachilometri Scooter v2</title>
+
+    <!-- Libreria Leaflet per la mappa (Esterna) -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+
+    <style>
+        /* --- Contenuto di style.css (Modificato per compattezza) --- */
+        :root {
+            --primary-color: #007bff;
+            --success-color: #28a745;
+            --warning-color: #ffc107;
+            --danger-color: #dc3545;
+            --info-color: #17a2b8;
+            --light-gray: #f8f9fa;
+            --medium-gray: #e9ecef;
+            --dark-gray: #6c757d;
+            --text-color: #333;
+        }
+
+        html {
+            touch-action: manipulation; /* Disabilita double-tap zoom, utile per bottoni */
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            background-color: var(--light-gray);
+            color: var(--text-color);
+            margin: 0;
+            padding: 10px; /* Ridotto padding body */
+            overscroll-behavior: none;
+            display: flex;
+            justify-content: center;
+             min-height: 100vh; /* Assicura che il body prenda almeno l'altezza schermo */
+             box-sizing: border-box;
+        }
+
+        #app {
+            width: 100%;
+            max-width: 420px; /* Leggermente più largo se serve */
+            background-color: #fff;
+            padding: 15px; /* Ridotto padding app */
+            border-radius: 8px;
+            box-shadow: 0 1px 4px rgba(0,0,0,0.1);
+            display: flex;
+            flex-direction: column;
+            height: fit-content; /* Adatta altezza al contenuto */
+        }
+
+        h1 {
+            text-align: center;
+            color: var(--primary-color);
+            font-size: 1.5em; /* Ridotto */
+            margin-top: 0;
+            margin-bottom: 10px;
+        }
+         h2 {
+            text-align: center;
+            color: var(--primary-color);
+            font-size: 1.2em; /* Ridotto */
+            margin-top: 15px;
+            margin-bottom: 8px;
+            border-bottom: 1px solid var(--medium-gray);
+            padding-bottom: 5px;
+        }
+
+        #gps-status {
+            text-align: center;
+            font-size: 0.8em;
+            color: var(--dark-gray);
+            margin-bottom: 10px;
+            padding: 3px 5px;
+            border-radius: 4px;
+            background-color: var(--medium-gray);
+            min-height: 1.2em; /* Altezza minima per evitare salti */
+        }
+         #gps-status.ok { color: var(--success-color); background-color: #e9f7ef; }
+         #gps-status.weak { color: var(--warning-color); background-color: #fff8e1; }
+         #gps-status.error { color: var(--danger-color); background-color: #fbe RDe; }
+
+
+        /* --- Display Velocità --- */
+        #view-toggle {
+            text-align: center;
+            margin-bottom: 10px; /* Ridotto */
+        }
+
+        #speed-display, #gauge-display {
+            text-align: center;
+            margin-bottom: 15px; /* Ridotto */
+            padding: 10px; /* Ridotto */
+            background-color: var(--medium-gray);
+            border-radius: 8px;
+        }
+
+        .view-inactive { display: none; }
+        .view-active { display: block; }
+
+        #current-speed {
+            font-size: 3.5em; /* Leggermente ridotto */
+            font-weight: bold;
+            color: var(--primary-color);
+            line-height: 1;
+        }
+        .unit {
+            font-size: 1.1em; /* Ridotto */
+            color: var(--dark-gray);
+        }
+
+        /* --- Tachimetro --- */
+        .gauge-container {
+            position: relative;
+            width: 180px; /* Ridotto */
+            height: 90px; /* Ridotto */
+            margin: 10px auto 5px auto; /* Ridotto */
+            overflow: hidden;
+        }
+        .gauge {
+            position: absolute; width: 100%; height: 180px; /* Ridotto */
+            border: 8px solid #ccc; /* Ridotto */
+            border-radius: 50%; border-bottom-color: transparent; border-left-color: transparent;
+            box-sizing: border-box; transform: rotate(-135deg); top: -90px; /* Ridotto */
+        }
+        .gauge-arrow {
+            position: absolute; width: 2px; height: 80px; /* Ridotto */
+            background-color: red; bottom: 0px; left: 50%;
+            transform-origin: 50% 100%; transform: translateX(-50%) rotate(0deg);
+            transition: transform 0.2s ease-out; z-index: 2;
+        }
+        .gauge-center {
+            position: absolute; width: 12px; height: 12px; /* Ridotto */
+            background-color: #555; border-radius: 50%; bottom: -6px; /* Ridotto */
+            left: 50%; transform: translateX(-50%); z-index: 3;
+        }
+        .gauge-unit { position: absolute; bottom: -10px; left: 50%; transform: translateX(-50%); font-size: 0.9em; } /* Ridotto */
+
+        .gauge-value { position: absolute; font-size: 0.7em; font-weight: bold; transform-origin: 50% 90px; z-index: 1; } /* Ridotto */
+        .gauge-value-0 { bottom: 2px; left: 8px; transform: rotate(45deg); }
+        .gauge-value-15 { top: 20px; left: 20px; transform: rotate(90deg); }
+        .gauge-value-30 { top: -2px; left: 50%; transform: translateX(-50%) rotate(135deg); }
+        .gauge-value-45 { top: 20px; right: 20px; transform: rotate(180deg); }
+
+        #current-speed-gauge-val { font-size: 1.3em; font-weight: bold; margin-top: 0px; } /* Ridotto */
+
+        /* --- Statistiche Viaggio --- */
+        #trip-stats {
+            margin-bottom: 15px; /* Ridotto */
+            line-height: 1.5; /* Ridotto */
+        }
+        #trip-stats p {
+            margin: 3px 0; /* Ridotto */
+            font-size: 1.0em; /* Leggermente ridotto */
+            display: flex; /* Allinea etichetta e valore */
+            justify-content: space-between;
+        }
+         #trip-stats p > span:first-child { /* Etichetta */
+             color: var(--dark-gray);
+             margin-right: 10px;
+         }
+        #trip-stats p > span:last-child { /* Valore */
+            font-weight: bold;
+            color: var(--success-color);
+            text-align: right;
+        }
+         #trip-stats #altitude { color: #6f42c1; } /* Viola per altitudine */
+
+        /* --- Controlli --- */
+        #controls {
+            display: grid; /* Usa grid per layout più controllato */
+            grid-template-columns: repeat(3, 1fr);
+            gap: 8px; /* Spazio tra bottoni */
+            margin-bottom: 15px; /* Ridotto */
+        }
+        #controls button, #view-toggle button, .fuel-controls button, #close-map-btn {
+            padding: 10px 5px; /* Ridotto padding verticale */
+            font-size: 0.9em; /* Ridotto */
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            transition: background-color 0.2s, opacity 0.2s;
+            text-align: center;
+             white-space: nowrap; /* Evita che il testo vada a capo */
+        }
+        #start-btn { background-color: var(--success-color); color: white; }
+        #pause-btn { background-color: var(--warning-color); color: var(--text-color); }
+        #stop-btn { background-color: var(--danger-color); color: white; }
+        #toggle-view-btn { background-color: var(--primary-color); color: white; }
+        #refuel-btn, #set-consumption-btn, #reset-consumption-btn, #reset-total-dist-btn { background-color: var(--info-color); color: white; }
+        #close-map-btn { background-color: var(--dark-gray); color: white; }
+
+        #controls button:disabled, #view-toggle button:disabled, .fuel-controls button:disabled {
+            background-color: #ccc;
+            cursor: not-allowed;
+            opacity: 0.6;
+        }
+        #controls button:not(:disabled):hover, #view-toggle button:not(:disabled):hover, .fuel-controls button:not(:disabled):hover {
+            opacity: 0.85;
+        }
+
+        /* --- Sezione Benzina --- */
+        #fuel-section {
+            margin-top: 10px; /* Ridotto */
+            padding-top: 10px; /* Ridotto */
+            border-top: 1px solid var(--medium-gray);
+        }
+        #fuel-section p {
+            margin: 4px 0; /* Ridotto */
+            font-size: 0.9em; /* Ridotto */
+            display: flex;
+            justify-content: space-between;
+        }
+         #fuel-section p > span:first-child {
+             color: var(--dark-gray);
+             margin-right: 10px;
+         }
+         #fuel-section p > span:last-child {
+            font-weight: bold;
+            text-align: right;
+        }
+        #fuel-level { color: var(--info-color); }
+        #fuel-range { color: #fd7e14; }
+        #consumption-rate { color: #6f42c1; }
+        #total-distance { color: var(--text-color); }
+
+        .fuel-form, .fuel-controls {
+            margin-top: 8px; /* Ridotto */
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 5px; /* Spazio tra elementi form/controlli */
+        }
+        .fuel-form label {
+            margin-right: 3px; /* Ridotto */
+            font-size: 0.85em; /* Ridotto */
+        }
+        .fuel-form input[type="number"] {
+            padding: 6px; /* Ridotto */
+            border: 1px solid #ccc;
+            border-radius: 4px;
+            width: 65px; /* Ridotto */
+             font-size: 0.9em;
+        }
+        .fuel-form button {
+             margin-left: auto; /* Spinge bottone a destra se c'è spazio */
+        }
+        .small-note {
+            font-size: 0.75em; /* Molto piccolo */
+            color: var(--dark-gray);
+            width: 100%;
+            margin-top: 3px; /* Ridotto */
+            line-height: 1.3;
+        }
+         .fuel-controls {
+             justify-content: space-around; /* Distribuisce i bottoni di reset */
+             margin-top: 10px;
+         }
+          .fuel-controls button {
+             flex-grow: 1; /* Fa espandere i bottoni */
+             font-size: 0.8em; /* Ancora più piccolo per bottoni reset */
+         }
+
+
+        /* --- Mappa --- */
+        #map-container {
+            margin-top: 15px; /* Ridotto */
+            border-top: 1px solid var(--medium-gray);
+            padding-top: 10px; /* Ridotto */
+        }
+        #map {
+            height: 300px; /* Ridotta altezza mappa */
+            width: 100%;
+            margin-bottom: 8px; /* Ridotto */
+            border: 1px solid #ccc;
+            border-radius: 4px;
+        }
+        #close-map-btn {
+            display: block;
+            width: 50%;
+            margin: 5px auto 0 auto; /* Centrato e ridotto margine */
+        }
+
+        /* --- "Simulazione" PiP --- */
+        #pip-display {
+            position: fixed; bottom: 10px; right: 10px;
+            background-color: rgba(0, 0, 0, 0.8); color: white;
+            padding: 5px 10px; border-radius: 5px;
+            font-size: 1.1em; font-weight: bold;
+            z-index: 1000; display: none;
+            transition: background-color 0.3s;
+        }
+         #pip-display.paused { background-color: rgba(255, 193, 7, 0.8); } /* Giallo PiP in pausa */
+
+        hr { display: none; /* Rimosse linee divisorie per compattezza */ }
+
+        #error-message {
+            font-weight: bold; text-align: center; color: var(--danger-color);
+            margin-top: 8px; font-size: 0.85em;
+        }
+    </style>
+</head>
+<body>
+    <div id="app">
+        <h1>Contachilometri</h1>
+        <div id="gps-status">GPS: In attesa...</div>
+
+        <div id="view-toggle">
+            <button id="toggle-view-btn">Passa a Tachimetro</button>
+        </div>
+
+        <!-- Vista Numerica -->
+        <div id="speed-display" class="view-active">
+            <div id="current-speed">0.0</div>
+            <div class="unit">km/h</div>
+        </div>
+
+        <!-- Vista Tachimetro -->
+        <div id="gauge-display" class="view-inactive">
+            <div class="gauge-container">
+                <div class="gauge">
+                    <div class="gauge-arrow" id="gauge-arrow"></div>
+                    <div class="gauge-center"></div>
+                    <div class="gauge-value gauge-value-0">0</div>
+                    <div class="gauge-value gauge-value-15">15</div>
+                    <div class="gauge-value gauge-value-30">30</div>
+                    <div class="gauge-value gauge-value-45">45</div>
+                </div>
+                <div class="unit gauge-unit">km/h</div>
+            </div>
+             <div id="current-speed-gauge-val">0.0 km/h</div>
+        </div>
+
+        <!-- Statistiche Viaggio -->
+        <div id="trip-stats">
+            <p><span>Distanza:</span> <span id="trip-distance">0.00</span> km</p>
+            <p><span>Tempo:</span> <span id="trip-duration">00:00:00</span></p>
+            <p><span>Vel. Media:</span> <span id="avg-speed">0.0</span> km/h</p>
+            <p><span>Vel. Max:</span> <span id="max-speed">0.0</span> km/h</p>
+            <p><span>Altitudine:</span> <span id="altitude">--</span> m</p>
+        </div>
+
+        <!-- Controlli Principali -->
+        <div id="controls">
+            <button id="start-btn">Start</button>
+            <button id="pause-btn" disabled>Pausa</button>
+            <button id="stop-btn" disabled>Stop</button>
+        </div>
+
+        <!-- Sezione Benzina -->
+        <div id="fuel-section">
+            <h2>Benzina & Consumi</h2>
+            <p><span>Stimata:</span> <span id="fuel-level">4.00</span> / 4.00 L</p>
+            <p><span>Autonomia:</span> <span id="fuel-range">224</span> km</p>
+            <p><span>Consumo:</span> <span id="consumption-rate">56.0</span> km/L</p>
+            <p><span>Distanza Totale:</span> <span id="total-distance">0.00</span> km</p>
+
+            <div class="fuel-form">
+                 <label for="liters-added">Litri:</label>
+                 <input type="number" id="liters-added" step="0.1" min="0" placeholder="Es: 3.5">
+                 <button id="refuel-btn">Fatto Pieno</button>
+            </div>
+             <p class="small-note">Inserisci litri e premi 'Fatto Pieno'. Lascia vuoto e premi per resettare a 4L. Il consumo si auto-calibra.</p>
+
+            <div class="fuel-form">
+                 <label for="set-km-per-liter">Km/L:</label>
+                 <input type="number" id="set-km-per-liter" step="0.1" min="1" placeholder="Es: 56.0">
+                 <button id="set-consumption-btn">Imposta</button>
+            </div>
+
+             <div class="fuel-controls">
+                 <button id="reset-consumption-btn">Reset Consumo</button>
+                 <button id="reset-total-dist-btn">Azzera Dist. Tot.</button>
+             </div>
+        </div>
+
+         <!-- Mappa (Nascosta) -->
+         <div id="map-container" style="display: none;">
+             <h2>Mappa Percorso</h2>
+             <div id="map"></div>
+             <button id="close-map-btn">Chiudi Mappa</button>
+         </div>
+
+        <!-- Messaggio Errore -->
+        <div id="error-message"></div>
+
+        <!-- "Simulazione" PiP -->
+        <div id="pip-display">
+            <span id="pip-speed">--</span> km/h
+        </div>
+    </div>
+
+    <script>
+        // --- Contenuto di script.js (Migliorato) ---
+        document.addEventListener('DOMContentLoaded', () => {
+            // ----- Elementi DOM -----
+            const currentSpeedEl = document.getElementById('current-speed');
+            const tripDistanceEl = document.getElementById('trip-distance');
+            const tripDurationEl = document.getElementById('trip-duration');
+            const avgSpeedEl = document.getElementById('avg-speed');
+            const maxSpeedEl = document.getElementById('max-speed');
+            const altitudeEl = document.getElementById('altitude'); // Nuovo: Altitudine
+            const startBtn = document.getElementById('start-btn');
+            const pauseBtn = document.getElementById('pause-btn');
+            const stopBtn = document.getElementById('stop-btn');
+            const fuelLevelEl = document.getElementById('fuel-level');
+            const fuelRangeEl = document.getElementById('fuel-range');
+            const consumptionRateEl = document.getElementById('consumption-rate');
+            const totalDistanceEl = document.getElementById('total-distance');
+            const litersAddedInput = document.getElementById('liters-added');
+            const refuelBtn = document.getElementById('refuel-btn');
+            const setConsumptionInput = document.getElementById('set-km-per-liter');
+            const setConsumptionBtn = document.getElementById('set-consumption-btn');
+            const resetConsumptionBtn = document.getElementById('reset-consumption-btn'); // Nuovo
+            const resetTotalDistBtn = document.getElementById('reset-total-dist-btn'); // Nuovo
+            const errorMessageEl = document.getElementById('error-message');
+            const mapContainer = document.getElementById('map-container');
+            const mapDiv = document.getElementById('map');
+            const closeMapBtn = document.getElementById('close-map-btn');
+            const pipDisplay = document.getElementById('pip-display');
+            const pipSpeedEl = document.getElementById('pip-speed');
+            const gaugeArrow = document.getElementById('gauge-arrow');
+            const speedDisplayNum = document.getElementById('speed-display');
+            const gaugeDisplay = document.getElementById('gauge-display');
+            const toggleViewBtn = document.getElementById('toggle-view-btn');
+            const currentSpeedGaugeValEl = document.getElementById('current-speed-gauge-val');
+            const gpsStatusEl = document.getElementById('gps-status'); // Nuovo: Stato GPS
+
+            // ----- Costanti e Variabili di Stato -----
+            const TANK_CAPACITY = 4.0;
+            const MAX_SPEED_GAUGE = 45.0;
+            const DEFAULT_KM_PER_LITER = 56.0;
+            const MIN_ACCURACY_THRESHOLD = 50; // Metri: Ignora posizioni con accuratezza peggiore di questa
+            const MIN_CALC_SPEED_INTERVAL = 0.5; // Secondi: Intervallo minimo per calcolare velocità da distanza
+            const MAX_CALC_SPEED_INTERVAL = 10; // Secondi: Intervallo massimo per calcolare velocità da distanza
+            const MIN_DIST_INCREMENT = 0.001; // Km: Movimento minimo per registrare distanza (1 metro)
+
+            let watchId = null;
+            let timerIntervalId = null; // ID per setInterval del timer
+            let map = null;
+            let routePolyline = null;
+
+            // Stato App
+            let isRunning = false;
+            let isPaused = false;
+            let isGaugeView = false;
+
+            // Dati Viaggio Corrente
+            let startTime = 0;
+            let pauseStartTime = 0;
+            let totalPausedTime = 0;
+            let tripDistance = 0.0;
+            let maxSpeed = 0.0;
+            let lastPosition = null;
+            let routeCoords = [];
+
+            // Dati Persistenti
+            let overallTotalDistance = 0.0;
+            let currentFuelLevel = TANK_CAPACITY;
+            let kmPerLiter = DEFAULT_KM_PER_LITER;
+            let distanceSinceLastRefuel = 0.0;
+
+            // ----- Funzioni -----
+
+            function loadPersistentData() {
+                overallTotalDistance = parseFloat(localStorage.getItem('overallTotalDistance') || '0.0');
+                currentFuelLevel = parseFloat(localStorage.getItem('currentFuelLevel') || TANK_CAPACITY.toString());
+                kmPerLiter = parseFloat(localStorage.getItem('kmPerLiter') || DEFAULT_KM_PER_LITER.toString());
+                distanceSinceLastRefuel = parseFloat(localStorage.getItem('distanceSinceLastRefuel') || '0.0');
+                updateFuelDisplay();
+                totalDistanceEl.textContent = overallTotalDistance.toFixed(2);
+                consumptionRateEl.textContent = kmPerLiter.toFixed(1);
+            }
+
+            function savePersistentData() {
+                localStorage.setItem('overallTotalDistance', overallTotalDistance.toString());
+                localStorage.setItem('currentFuelLevel', currentFuelLevel.toString());
+                localStorage.setItem('kmPerLiter', kmPerLiter.toString());
+                localStorage.setItem('distanceSinceLastRefuel', distanceSinceLastRefuel.toString());
+            }
+
+            function updateFuelDisplay() {
+                fuelLevelEl.textContent = currentFuelLevel.toFixed(2);
+                const range = currentFuelLevel * kmPerLiter;
+                fuelRangeEl.textContent = range.toFixed(0);
+                consumptionRateEl.textContent = kmPerLiter.toFixed(1);
+            }
+
+            function formatTime(ms) {
+                if (ms < 0) ms = 0;
+                const totalSeconds = Math.floor(ms / 1000);
+                const hours = Math.floor(totalSeconds / 3600);
+                const minutes = Math.floor((totalSeconds % 3600) / 60);
+                const seconds = totalSeconds % 60;
+                return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+            }
+
+            function calculateDistance(lat1, lon1, lat2, lon2) {
+                if (lat1 == lat2 && lon1 == lon2) return 0;
+                const R = 6371; // Raggio Terra in km
+                const dLat = (lat2 - lat1) * Math.PI / 180;
+                const dLon = (lon2 - lon1) * Math.PI / 180;
+                const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+                          Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+                          Math.sin(dLon / 2) * Math.sin(dLon / 2);
+                const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+                return R * c;
+            }
+
+             function updateGauge(speed) {
+                let rotation = (speed / MAX_SPEED_GAUGE) * 135;
+                rotation = Math.max(0, Math.min(135, rotation));
+                if (gaugeArrow) gaugeArrow.style.transform = `translateX(-50%) rotate(${rotation}deg)`;
+                if (currentSpeedGaugeValEl) currentSpeedGaugeValEl.textContent = `${speed.toFixed(1)} km/h`;
+            }
+
+            // Aggiorna il display del timer (chiamato da setInterval)
+            function updateTimerDisplay() {
+                if (!isRunning || isPaused) return;
+                const elapsedTime = Date.now() - startTime - totalPausedTime;
+                tripDurationEl.textContent = formatTime(elapsedTime);
+            }
+
+            // Aggiorna indicatore stato GPS
+             function updateGpsStatus(status, accuracy = null) {
+                 gpsStatusEl.classList.remove('ok', 'weak', 'error', 'acquiring');
+                 switch (status) {
+                     case 'acquiring':
+                         gpsStatusEl.textContent = 'GPS: Acquisizione...';
+                         gpsStatusEl.classList.add('acquiring');
+                         break;
+                     case 'ok':
+                         gpsStatusEl.textContent = `GPS: OK ${accuracy ? '(Acc: ' + accuracy.toFixed(0) + 'm)' : ''}`;
+                         gpsStatusEl.classList.add('ok');
+                         break;
+                     case 'weak':
+                         gpsStatusEl.textContent = `GPS: Debole ${accuracy ? '(Acc: ' + accuracy.toFixed(0) + 'm)' : ''}`;
+                          gpsStatusEl.classList.add('weak');
+                         break;
+                     case 'error':
+                         gpsStatusEl.textContent = 'GPS: Errore / Non attivo';
+                          gpsStatusEl.classList.add('error');
+                         break;
+                      case 'denied':
+                         gpsStatusEl.textContent = 'GPS: Permesso negato';
+                         gpsStatusEl.classList.add('error');
+                         break;
+                     case 'off':
+                         gpsStatusEl.textContent = 'GPS: Inattivo';
+                         gpsStatusEl.classList.remove('ok', 'weak', 'error', 'acquiring'); // Rimuovi classi colore
+                         break;
+                     default:
+                         gpsStatusEl.textContent = 'GPS: Stato sconosciuto';
+                 }
+             }
+
+            // Callback successo geolocalizzazione (Migliorato)
+            function handlePositionUpdate(position) {
+                if (isPaused) return;
+
+                const { latitude, longitude, speed, accuracy, altitude } = position.coords;
+                const timestamp = position.timestamp;
+
+                // --- Filtro Accuratezza ---
+                if (accuracy && accuracy > MIN_ACCURACY_THRESHOLD) {
+                    console.warn(`Posizione ignorata, accuratezza troppo bassa: ${accuracy.toFixed(0)}m`);
+                    updateGpsStatus('weak', accuracy); // Segnala segnale debole
+                    // Non aggiornare lastPosition qui, potremmo perdere un punto buono precedente
+                    return; // Ignora questo punto
+                } else if (accuracy) {
+                     updateGpsStatus('ok', accuracy); // Segnale OK
+                } else {
+                    updateGpsStatus('ok'); // Segnale OK (accuratezza non disponibile)
+                }
+
+
+                errorMessageEl.textContent = ''; // Cancella errori precedenti
+
+                // --- Calcolo Velocità (Migliorato) ---
+                let currentSpeed = speed !== null ? speed * 3.6 : 0; // Converti m/s in km/h
+
+                // Fallback: Calcola velocità da distanza/tempo se speed API è inaffidabile
+                if ((currentSpeed < 0.5 || speed === null) && lastPosition && latitude && longitude) {
+                    const timeDiff = (timestamp - lastPosition.timestamp) / 1000; // secondi
+
+                    // Calcola solo se l'intervallo di tempo è ragionevole
+                    if (timeDiff > MIN_CALC_SPEED_INTERVAL && timeDiff < MAX_CALC_SPEED_INTERVAL) {
+                        const distanceDiff = calculateDistance(lastPosition.latitude, lastPosition.longitude, latitude, longitude);
+
+                        // Calcola solo se c'è stato movimento
+                        if (distanceDiff > 0) {
+                             const calculatedSpeed = (distanceDiff / timeDiff) * 3600; // km/h
+                             // Usa velocità calcolata solo se ragionevole e speed API bassa/nulla
+                             if (calculatedSpeed > 0 && calculatedSpeed < 60) { // Limite superiore ragionevole
+                                currentSpeed = calculatedSpeed;
+                             } else if (speed === null) {
+                                 currentSpeed = 0; // Se la velocità calcolata è assurda e API è null, mettiamo 0
+                             }
+                         } else if (speed === null) {
+                             currentSpeed = 0; // Nessun movimento e speed API null
+                         }
+                    } else if (speed === null) {
+                        currentSpeed = 0; // Intervallo non valido e speed API null
+                    }
+                }
+                currentSpeed = Math.max(0, currentSpeed); // Assicura velocità >= 0
+
+                // Aggiorna display velocità
+                currentSpeedEl.textContent = currentSpeed.toFixed(1);
+                updateGauge(currentSpeed);
+                pipSpeedEl.textContent = currentSpeed.toFixed(1);
+
+                // Aggiorna velocità massima
+                if (currentSpeed > maxSpeed) {
+                    maxSpeed = currentSpeed;
+                    maxSpeedEl.textContent = maxSpeed.toFixed(1);
+                }
+
+                // Aggiorna altitudine (se disponibile)
+                if (altitude !== null) {
+                    altitudeEl.textContent = altitude.toFixed(0);
+                } else {
+                    altitudeEl.textContent = '--';
+                }
+
+                // --- Aggiorna Distanza e Carburante ---
+                if (lastPosition && latitude && longitude) {
+                    const distanceIncrement = calculateDistance(lastPosition.latitude, lastPosition.longitude, latitude, longitude);
+
+                    // Registra solo movimenti significativi per evitare rumore GPS
+                    if (distanceIncrement > MIN_DIST_INCREMENT) {
+                        tripDistance += distanceIncrement;
+                        overallTotalDistance += distanceIncrement;
+                        distanceSinceLastRefuel += distanceIncrement;
+
+                        tripDistanceEl.textContent = tripDistance.toFixed(2);
+                        totalDistanceEl.textContent = overallTotalDistance.toFixed(2);
+
+                        const fuelConsumed = distanceIncrement / kmPerLiter;
+                        currentFuelLevel = Math.max(0, currentFuelLevel - fuelConsumed);
+
+                        updateFuelDisplay();
+                        // Salva meno frequentemente per performance? Ogni 10 sec o 100m?
+                        // Per ora salviamo ad ogni incremento significativo
+                        savePersistentData();
+
+                        // Aggiungi coordinate alla mappa
+                        routeCoords.push([latitude, longitude]);
+                    }
+                }
+
+                // Aggiorna ultima posizione valida
+                if (latitude && longitude) {
+                     lastPosition = { latitude, longitude, timestamp, speed: speed }; // Salva anche speed API originale
+                }
+
+                // Nota: l'aggiornamento del timer avviene separatamente con setInterval
+            }
+
+            // Callback errore geolocalizzazione
+            function handlePositionError(error) {
+                let message = 'Errore GPS: ';
+                let status = 'error';
+                switch (error.code) {
+                    case error.PERMISSION_DENIED:
+                        message += "Permesso localizzazione negato.";
+                        status = 'denied';
+                        stopTracking(); // Ferma tutto se negato
+                        break;
+                    case error.POSITION_UNAVAILABLE:
+                        message += "Posizione non disponibile.";
+                         status = 'error';
+                        break;
+                    case error.TIMEOUT:
+                        message += "Timeout richiesta posizione.";
+                         status = 'weak'; // Considera timeout come segnale debole temporaneo
+                        break;
+                    default:
+                        message += `Errore sconosciuto (${error.code})`;
+                        status = 'error';
+                        break;
+                }
+                errorMessageEl.textContent = message;
+                 updateGpsStatus(status);
+                console.error("Errore Geolocalizzazione:", error);
+            }
+
+            // Inizia tracciamento
+            function startTracking() {
+                if (!navigator.geolocation) {
+                    errorMessageEl.textContent = "Geolocalizzazione non supportata.";
+                    updateGpsStatus('error');
+                    return;
+                }
+
+                // Reset valori viaggio
+                startTime = Date.now();
+                totalPausedTime = 0; pauseStartTime = 0;
+                tripDistance = 0.0; maxSpeed = 0.0;
+                lastPosition = null; routeCoords = [];
+                isPaused = false; isRunning = true;
+
+                // Reset UI viaggio
+                tripDistanceEl.textContent = '0.00';
+                tripDurationEl.textContent = '00:00:00';
+                avgSpeedEl.textContent = '0.0';
+                maxSpeedEl.textContent = '0.0';
+                altitudeEl.textContent = '--';
+                currentSpeedEl.textContent = '0.0';
+                updateGauge(0);
+                errorMessageEl.textContent = '';
+                mapContainer.style.display = 'none';
+                if (map) { map.remove(); map = null; }
+                 updateGpsStatus('acquiring');
+
+                // Avvia watchPosition
+                const options = { enableHighAccuracy: true, timeout: 8000, maximumAge: 1000 }; // Timeout leggermente più corto, età cache bassa
+                watchId = navigator.geolocation.watchPosition(handlePositionUpdate, handlePositionError, options);
+
+                // Avvia timer display (ogni secondo)
+                if (timerIntervalId) clearInterval(timerIntervalId); // Sicurezza: pulisci timer precedenti
+                timerIntervalId = setInterval(updateTimerDisplay, 1000);
+
+                // Aggiorna bottoni e PiP
+                startBtn.disabled = true;
+                pauseBtn.disabled = false; pauseBtn.textContent = 'Pausa';
+                stopBtn.disabled = false;
+                pipDisplay.style.display = 'block'; pipDisplay.classList.remove('paused');
+                pipSpeedEl.textContent = '0.0';
+            }
+
+            // Metti in pausa / Riprendi
+            function togglePause() {
+                if (!isRunning) return;
+                isPaused = !isPaused;
+
+                if (isPaused) {
+                    // In Pausa
+                    pauseStartTime = Date.now();
+                    clearInterval(timerIntervalId); // Ferma aggiornamento timer
+                    timerIntervalId = null;
+                    pauseBtn.textContent = 'Riprendi';
+                    pipDisplay.classList.add('paused');
+                    updateGpsStatus('off'); // Indica GPS non attivo durante pausa
+                } else {
+                    // Ripreso
+                    totalPausedTime += (Date.now() - pauseStartTime);
+                    pauseStartTime = 0;
+                    lastPosition = null; // Forza ricalcolo al primo update dopo pausa
+                    pauseBtn.textContent = 'Pausa';
+                    pipDisplay.classList.remove('paused');
+                    updateGpsStatus('acquiring'); // Indica ripresa acquisizione
+
+                     // Riavvia timer display
+                     if (timerIntervalId) clearInterval(timerIntervalId);
+                     timerIntervalId = setInterval(updateTimerDisplay, 1000);
+                     updateTimerDisplay(); // Aggiorna subito
+                }
+            }
+
+            // Ferma tracciamento
+            function stopTracking() {
+                if (watchId) { navigator.geolocation.clearWatch(watchId); watchId = null; }
+                if (timerIntervalId) { clearInterval(timerIntervalId); timerIntervalId = null; } // Ferma timer
+
+                isRunning = false; isPaused = false;
+                lastPosition = null;
+
+                // Calcola velocità media finale
+                 const finalElapsedTimeMs = Date.now() - startTime - totalPausedTime;
+                 if (finalElapsedTimeMs > 1000 && tripDistance > 0) {
+                     const avgSpeed = (tripDistance / (finalElapsedTimeMs / 1000 / 3600));
+                     avgSpeedEl.textContent = avgSpeed.toFixed(1);
+                 } else {
+                     avgSpeedEl.textContent = '0.0';
+                 }
+
+                // Aggiorna bottoni e PiP
+                startBtn.disabled = false;
+                pauseBtn.disabled = true; pauseBtn.textContent = 'Pausa';
+                stopBtn.disabled = true;
+                pipDisplay.style.display = 'none'; pipDisplay.classList.remove('paused');
+                 updateGpsStatus('off'); // Indica GPS spento
+
+                savePersistentData(); // Salva dati finali
+
+                // Mostra mappa se percorso valido
+                if (routeCoords.length > 1) {
+                    displayMap();
+                } else if (startTime > 0) { // Se era partito ma non ha dati
+                    errorMessageEl.textContent = "Nessun percorso registrato per la mappa.";
+                    mapContainer.style.display = 'none';
+                }
+
+                // Resetta velocità display a 0
+                 currentSpeedEl.textContent = '0.0';
+                 updateGauge(0);
+                 startTime = 0; // Resetta per evitare calcoli strani
+            }
+
+             // Mostra mappa
+             function displayMap() {
+                 if (typeof L === 'undefined') {
+                     errorMessageEl.textContent = "Errore: Libreria mappa non caricata.";
+                     return;
+                 }
+                 mapContainer.style.display = 'block';
+                 if (map) { map.remove(); map = null; }
+
+                 map = L.map(mapDiv);
+                 L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                     attribution: '© OSM' // Attribuzione breve
+                 }).addTo(map);
+
+                 try {
+                     routePolyline = L.polyline(routeCoords, { color: 'blue', weight: 3 }).addTo(map);
+                     if (routePolyline.getBounds().isValid()) {
+                         map.fitBounds(routePolyline.getBounds().pad(0.1)); // Aggiunge piccolo padding
+                     } else if (routeCoords.length > 0) {
+                         map.setView(routeCoords[0], 15);
+                     }
+                     // Markers
+                     if (routeCoords.length > 0) L.marker(routeCoords[0]).addTo(map).bindPopup('Partenza');
+                     if (routeCoords.length > 1) L.marker(routeCoords[routeCoords.length - 1]).addTo(map).bindPopup('Arrivo');
+                 } catch (e) {
+                     console.error("Errore visualizzazione mappa:", e);
+                     errorMessageEl.textContent = "Errore nel visualizzare la mappa.";
+                     mapContainer.style.display = 'none';
+                 }
+             }
+
+             // Gestione rifornimento (Migliorata)
+             function handleRefuel() {
+                 const litersInput = litersAddedInput.value;
+                 const liters = parseFloat(litersInput);
+                 let message = "";
+
+                 if (litersInput.trim() === '' || isNaN(liters) || liters === 0) {
+                     // Reset a Pieno
+                     currentFuelLevel = TANK_CAPACITY;
+                     message = `Serbatoio resettato a Pieno (${TANK_CAPACITY.toFixed(2)} L).`;
+                      // Solo se si resetta a pieno, azzeriamo la distanza per calibrazione
+                      distanceSinceLastRefuel = 0.0;
+                 } else if (liters > 0) {
+                     // Aggiunta litri specifici
+                     let oldFuelLevel = currentFuelLevel;
+                     currentFuelLevel = Math.min(TANK_CAPACITY, currentFuelLevel + liters);
+                     message = `Aggiunti ${liters.toFixed(2)} L. Livello: ${currentFuelLevel.toFixed(2)} L.`;
+
+                     // Prova a calibrare il consumo
+                     if (distanceSinceLastRefuel >= 1.0) { // Calibra solo se percorsi almeno 1 km
+                         // Usiamo i litri EFFETTIVAMENTE aggiunti (non superando la capacità)
+                         const actualLitersAdded = Math.max(0, currentFuelLevel - oldFuelLevel);
+                         // Se l'aggiunta effettiva è stata significativa (es > 0.1L) e diversa da quella inserita
+                         // (caso in cui il serbatoio era quasi pieno), potremmo usare i litri inseriti
+                         // ma è più sicuro usare quelli calcolati per evitare consumi strani.
+                         // Decidiamo di usare 'liters' inseriti dall'utente se l'aggiunta è stata quasi completa.
+                         const litersToUseForCalc = (TANK_CAPACITY - oldFuelLevel) > (liters * 0.9) ? liters : actualLitersAdded;
+
+                         if (litersToUseForCalc > 0.1) { // Evita calibrazione con aggiunte minime
+                             const calculatedKmPerLiter = distanceSinceLastRefuel / litersToUseForCalc;
+                             if (calculatedKmPerLiter >= 10 && calculatedKmPerLiter <= 100) { // Filtro valori sensati
+                                 kmPerLiter = calculatedKmPerLiter;
+                                 message += ` Consumo auto-calibrato: ${kmPerLiter.toFixed(1)} km/L.`;
+                                 distanceSinceLastRefuel = 0.0; // Azzera distanza DOPO calibrazione ok
+                             } else {
+                                 message += ` Calcolo consumo (${calculatedKmPerLiter.toFixed(1)}) fuori range, non aggiornato.`;
+                                 // Non azzeriamo distanceSinceLastRefuel, riproverà al prox pieno
+                             }
+                          } else {
+                             message += ` Aggiunta minima, nessuna ricalibrazione consumo.`;
+                             // Non azzeriamo distanceSinceLastRefuel
+                          }
+                     } else {
+                         message += ` Percorri >1km per auto-calibrare il consumo.`;
+                          // Non azzeriamo distanceSinceLastRefuel
+                     }
+                 } else {
+                     message = "Inserire un numero positivo di litri.";
+                 }
+
+                 litersAddedInput.value = '';
+                 updateFuelDisplay();
+                 savePersistentData();
+                 if (message) alert(message); // Mostra feedback all'utente
+             }
+
+             // Imposta consumo manualmente
+             function setManualConsumption() {
+                 const newRate = parseFloat(setConsumptionInput.value);
+                 if (!isNaN(newRate) && newRate >= 10 && newRate <= 100) {
+                     kmPerLiter = newRate;
+                     setConsumptionInput.value = '';
+                     updateFuelDisplay();
+                     savePersistentData();
+                     alert(`Consumo impostato manualmente a ${kmPerLiter.toFixed(1)} km/L.`);
+                     // Quando si imposta manualmente, resettiamo la distanza per calibrazione?
+                     // Forse sì, per evitare che un pieno successivo la sovrascriva subito.
+                     distanceSinceLastRefuel = 0.0;
+                     savePersistentData();
+                 } else {
+                     alert("Inserire un consumo valido (10-100 km/L).");
+                 }
+             }
+
+            // Reset consumo al default
+            function resetConsumption() {
+                if (confirm(`Vuoi resettare il consumo al valore di default (${DEFAULT_KM_PER_LITER.toFixed(1)} km/L)?`)) {
+                    kmPerLiter = DEFAULT_KM_PER_LITER;
+                    distanceSinceLastRefuel = 0.0; // Resetta anche la distanza per calibrazione
+                    updateFuelDisplay();
+                    savePersistentData();
+                    alert(`Consumo resettato a ${kmPerLiter.toFixed(1)} km/L.`);
+                }
+            }
+
+            // Azzera distanza totale globale
+             function resetTotalDistance() {
+                 if (confirm("Sei sicuro di voler AZZERARE la distanza totale percorsa? Questa azione è irreversibile.")) {
+                     overallTotalDistance = 0.0;
+                     totalDistanceEl.textContent = overallTotalDistance.toFixed(2);
+                     // Ha senso azzerare anche distanceSinceLastRefuel qui? Probabilmente no.
+                     savePersistentData();
+                     alert("Distanza totale azzerata.");
+                 }
+             }
+
+
+            // Cambia vista tachimetro/numero
+            function toggleSpeedView() {
+                isGaugeView = !isGaugeView;
+                if (isGaugeView) {
+                    speedDisplayNum.classList.replace('view-active', 'view-inactive');
+                    gaugeDisplay.classList.replace('view-inactive', 'view-active');
+                    toggleViewBtn.textContent = 'Passa a Numero';
+                    // Aggiorna subito il gauge con la velocità corrente
+                     let currentSpeedVal = parseFloat(currentSpeedEl.textContent);
+                     updateGauge(isNaN(currentSpeedVal) ? 0 : currentSpeedVal);
+                } else {
+                    speedDisplayNum.classList.replace('view-inactive', 'view-active');
+                    gaugeDisplay.classList.replace('view-active', 'view-inactive');
+                    toggleViewBtn.textContent = 'Passa a Tachimetro';
+                }
+            }
+
+            // ----- Event Listeners -----
+            startBtn.addEventListener('click', startTracking);
+            pauseBtn.addEventListener('click', togglePause);
+            stopBtn.addEventListener('click', stopTracking);
+            refuelBtn.addEventListener('click', handleRefuel);
+            setConsumptionBtn.addEventListener('click', setManualConsumption);
+            resetConsumptionBtn.addEventListener('click', resetConsumption); // Nuovo
+            resetTotalDistBtn.addEventListener('click', resetTotalDistance); // Nuovo
+            toggleViewBtn.addEventListener('click', toggleSpeedView);
+            closeMapBtn.addEventListener('click', () => { mapContainer.style.display = 'none'; });
+
+            // ----- Inizializzazione -----
+            loadPersistentData();
+            updateFuelDisplay();
+            updateGauge(0);
+            updateGpsStatus('off'); // Stato iniziale GPS
+
+
+            // Blocca scroll body ma permetti su mappa/input
+            document.body.addEventListener('touchmove', function(e) {
+                let target = e.target;
+                let canScroll = false;
+                while (target && target !== document.body) {
+                    const style = window.getComputedStyle(target);
+                    const tagName = target.tagName;
+                    if (target.id === 'map' || tagName === 'INPUT' || tagName === 'TEXTAREA' ||
+                        ((style.overflowY === 'auto' || style.overflowY === 'scroll') && target.scrollHeight > target.clientHeight))
+                    {
+                       canScroll = true;
+                       break;
+                    }
+                    target = target.parentNode;
+                }
+                if (!canScroll) {
+                     e.preventDefault();
+                }
+            }, { passive: false });
+
+        }); // Fine DOMContentLoaded
+    </script>
+
+</body>
+</html>
